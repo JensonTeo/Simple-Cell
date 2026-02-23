@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simple Cell Interactive Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for specific simulation needs */
+        body {
+            touch-action: pan-y;
+            -webkit-user-select: none;
+            user-select: none;
+            background-color: #f0f4f8;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        #canvas-container {
+            position: relative;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border-radius: 0.5rem;
+            overflow: hidden;
+            background: white;
+            cursor: pointer;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .control-btn {
+            transition: all 0.2s;
+            touch-action: manipulation;
+        }
+        
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .control-btn.active-metal {
+            ring-width: 4px;
+            ring-color: #3b82f6;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* Legend Styles (Inside Canvas) */
+        #legend-overlay {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            font-size: 0.75rem;
+            z-index: 10;
+            max-width: 200px;
+        }
+        
+        /* Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -6px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen text-slate-800">
+
+    <!-- Header -->
+    <header class="bg-blue-900 text-white p-4 shadow-lg">
+        <div class="max-w-6xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold">Simple Cell</h1>
+                <p class="text-blue-200 text-sm">Investigating Difference in Reactivity between two metals using Potential Difference readings</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-4 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Simulation Stage (Left/Top) -->
+        <div class="lg:col-span-2 flex flex-col gap-4">
+            
+            <!-- Canvas Container -->
+            <div id="canvas-container" class="aspect-video bg-white border border-slate-200 w-full relative">
+                <canvas id="simCanvas"></canvas>
+                
+                <!-- Voltage Display Overlay -->
+                <div class="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-xs font-bold shadow pointer-events-none border border-slate-200">
+                    Voltage: <span id="voltage-display">0.00</span> V
+                </div>
+
+                <!-- Legend Overlay (Moved inside box) -->
+                <div id="legend-overlay">
+                    <h3 class="font-bold mb-2 text-slate-700 border-b pb-1">Particle Legend</h3>
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-yellow-400 mr-2 border border-yellow-600"></span> Electron (e<sup>-</sup>)</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-blue-400 mr-2 border border-blue-600"></span> H<sup>+</sup> Ion</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-gray-600 mr-2 border border-gray-500"></span> Metal Ion (M<sup>2+</sup>)</div>
+                        <div class="flex items-center"><span class="w-3 h-3 rounded-full bg-white mr-2 border border-gray-300"></span> H<sub>2</sub>&nbsp;Gas</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Context Info -->
+            <div class="bg-white p-4 rounded-lg shadow border border-slate-200">
+                <h3 class="font-bold text-lg mb-2 text-blue-800 flex items-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                    Observation and Explanation
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <div id="obs-anode" class="p-3 bg-slate-50 rounded border border-slate-100">
+                        <span class="font-bold text-slate-600 block mb-1">Anode (Left):</span>
+                        <div id="anode-text" class="text-slate-800">Select a metal to begin.</div>
+                    </div>
+                    <div id="obs-cathode" class="p-3 bg-slate-50 rounded border border-slate-100">
+                        <span class="font-bold text-slate-600 block mb-1">Cathode (Right - Copper):</span>
+                        <div id="cathode-text" class="text-slate-800"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls (Right/Bottom) -->
+        <div class="flex flex-col gap-4">
+            
+            <!-- Control Panel -->
+            <div class="bg-white p-5 rounded-lg shadow border border-slate-200">
+                <h2 class="font-bold text-lg mb-4 text-slate-800 border-b pb-2">1. Select Anode Metal</h2>
+                <p class="text-sm text-slate-500 mb-4">The black crocodile clip connects to the Anode. The red crocodile clip connects to the fixed Copper Cathode.</p>
+                
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <button class="control-btn p-3 rounded-lg border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 flex flex-col items-center gap-2" onclick="app.setMetal('Mg')" id="btn-Mg">
+                        <div class="w-8 h-8 rounded-full bg-gray-300 border-2 border-gray-400 shadow-sm"></div>
+                        <span class="font-bold">Magnesium</span>
+                    </button>
+                    <button class="control-btn p-3 rounded-lg border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 flex flex-col items-center gap-2" onclick="app.setMetal('Zn')" id="btn-Zn">
+                        <div class="w-8 h-8 rounded-full bg-slate-400 border-2 border-slate-500 shadow-sm"></div>
+                        <span class="font-bold">Zinc</span>
+                    </button>
+                    <button class="control-btn p-3 rounded-lg border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 flex flex-col items-center gap-2" onclick="app.setMetal('Fe')" id="btn-Fe">
+                        <div class="w-8 h-8 rounded-full bg-zinc-500 border-2 border-zinc-600 shadow-sm"></div>
+                        <span class="font-bold">Iron</span>
+                    </button>
+                    <button class="control-btn p-3 rounded-lg border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 flex flex-col items-center gap-2" onclick="app.setMetal('Cu')" id="btn-Cu">
+                        <div class="w-8 h-8 rounded-full bg-amber-700 border-2 border-amber-900 shadow-sm" style="background-color: #B87333;"></div>
+                        <span class="font-bold">Copper</span>
+                    </button>
+                </div>
+
+                <div class="mb-6">
+                    <h2 class="font-bold text-lg mb-2 text-slate-800 border-b pb-2">2. Control Reaction Speed</h2>
+                    <div class="mt-3">
+                        <input type="range" id="speed-slider" min="0.1" max="3.0" step="0.1" value="1.0" class="w-full">
+                        <div class="flex justify-between text-xs text-slate-500 mt-1">
+                            <span>Slow</span>
+                            <span>Normal</span>
+                            <span>Fast</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="app.resetSimulation()" class="flex-1 bg-red-100 text-red-700 font-bold py-3 px-4 rounded hover:bg-red-200 transition-colors flex items-center justify-center uppercase tracking-wide text-sm">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * Simple Cell Simulation - Educational Engine
+         */
+
+        // Constants and Configurations
+        const METALS = {
+            Mg: { name: 'Magnesium', symbol: 'Mg²⁺', colorName: 'Silvery-white', color: '#E0E0E0', borderColor: '#9E9E9E', voltage: 2.0, speed: 6, ionRate: 0.08, eq: 'Mg(s) → Mg²⁺(aq) + 2e⁻' },
+            Zn: { name: 'Zinc', symbol: 'Zn²⁺', colorName: 'Grey', color: '#90A4AE', borderColor: '#546E7A', voltage: 1.1, speed: 3.5, ionRate: 0.04, eq: 'Zn(s) → Zn²⁺(aq) + 2e⁻' },
+            Fe: { name: 'Iron', symbol: 'Fe²⁺', colorName: 'Grey', color: '#795548', borderColor: '#4E342E', voltage: 0.6, speed: 1.5, ionRate: 0.02, eq: 'Fe(s) → Fe²⁺(aq) + 2e⁻' },
+            Cu: { name: 'Copper', symbol: 'Cu²⁺', colorName: 'Brown', color: '#B87333', borderColor: '#8B4513', voltage: 0.0, speed: 0, ionRate: 0, eq: 'No reaction' }
+        };
+
+        const CATHODE_COLOR = '#B87333'; // Copper (Brown)
+        
+        // --- PARTICLE SYSTEMS ---
+        
+        class Particle {
+            constructor(x, y, type, label = '', speedX = 0, speedY = 0) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'electron', 'h_ion', 'metal_ion', 'bubble'
+                this.label = label;
+                this.vx = speedX;
+                this.vy = speedY;
+                this.life = 1.0;
+                this.active = true;
+                // For H+ attaching to cathode
+                this.attached = false;
+                this.anchorX = 0;
+                this.anchorY = 0;
+                // For custom electron paths
+                this.path = null; 
+            }
+
+            update(speedMultiplier) {
+                if (this.type === 'electron') {
+                    // Logic handled in main loop
+                } else if (this.type === 'bubble') {
+                    this.y -= (1.5 + Math.random()) * speedMultiplier;
+                    this.x += (Math.random() - 0.5) * 0.5;
+                    this.life -= 0.01;
+                    if (this.y < 150) this.active = false; // Reached surface
+                } else if (this.type === 'metal_ion') {
+                    this.x += this.vx * speedMultiplier;
+                    this.y += this.vy * speedMultiplier;
+                    this.life -= 0.005;
+                    if (this.life <= 0) this.active = false;
+                }
+            }
+        }
+
+        // --- MAIN APPLICATION ---
+
+        class App {
+            constructor() {
+                this.canvas = document.getElementById('simCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.currentMetal = null;
+                this.electrons = [];
+                this.bubbles = [];
+                this.metalIons = [];
+                this.hIons = []; // Background visuals
+                
+                this.anodeWidth = 40;
+                this.anodeMaxDecay = 20; 
+                this.decayAmount = 0;
+                
+                this.wirePath = [];
+                this.voltage = 0;
+                this.targetVoltage = 0;
+
+                this.setupEventListeners();
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+
+                this.updateTextUI();
+
+                // Start Loop
+                this.lastTime = 0;
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            resize() {
+                const container = document.getElementById('canvas-container');
+                this.width = container.clientWidth;
+                this.height = container.clientHeight;
+                
+                // HiDPI support
+                const dpr = window.devicePixelRatio || 1;
+                this.canvas.width = this.width * dpr;
+                this.canvas.height = this.height * dpr;
+                this.ctx.scale(dpr, dpr);
+                
+                this.recalcPositions();
+            }
+
+            recalcPositions() {
+                // Layout calculations based on percentages of width/height
+                // Moved Beaker down slightly to accommodate labels
+                this.beaker = {
+                    x: this.width * 0.25,
+                    y: this.height * 0.45,
+                    w: this.width * 0.5,
+                    h: this.height * 0.45
+                };
+                
+                this.electrodes = {
+                    anodeX: this.beaker.x + this.beaker.w * 0.2,
+                    cathodeX: this.beaker.x + this.beaker.w * 0.8,
+                    y: this.beaker.y - 20,
+                    h: this.beaker.h * 0.8,
+                    baseWidth: 40
+                };
+
+                // Define Wire Path (Main Circuit)
+                const vmY = this.height * 0.15 + 30; // Center Y of VM
+                const topY = this.beaker.y - 60;
+                const vmX = this.width * 0.5;
+                const vmRadius = 40;
+                
+                // Note: Wires connect to center of electrode clips
+                // Path extended to meet Voltmeter casing and Clip perfectly
+                this.wirePath = [
+                    // BLACK SIDE
+                    {x: this.electrodes.anodeX + this.electrodes.baseWidth/2, y: this.electrodes.y - 13}, // 0: Clip base
+                    {x: this.electrodes.anodeX + this.electrodes.baseWidth/2, y: topY}, // 1: Up
+                    {x: this.width * 0.4, y: topY}, // 2: Horizontal Turn
+                    {x: this.width * 0.4, y: vmY}, // 3: Vertical to VM level
+                    {x: vmX - vmRadius, y: vmY}, // 4: Connect to VM Left
+
+                    // RED SIDE (Start from VM Right)
+                    {x: vmX + vmRadius, y: vmY}, // 5: VM Right
+                    {x: this.width * 0.6, y: vmY}, // 6: Horizontal Out
+                    {x: this.width * 0.6, y: topY}, // 7: Vertical Down
+                    {x: this.electrodes.cathodeX + this.electrodes.baseWidth/2, y: topY}, // 8: Horizontal to Cathode X
+                    {x: this.electrodes.cathodeX + this.electrodes.baseWidth/2, y: this.electrodes.y - 13} // 9: Down to Clip base
+                ];
+            }
+
+            setupEventListeners() {
+                // Initial random background H+ ions (Increased count for depletion logic)
+                for(let i=0; i<60; i++) {
+                    const h = new Particle(Math.random(), Math.random(), 'h_ion');
+                    h.vx = (Math.random()-0.5)*0.5;
+                    h.vy = (Math.random()-0.5)*0.5;
+                    this.hIons.push(h);
+                }
+            }
+
+            setMetal(metalKey) {
+                document.querySelectorAll('.control-btn').forEach(b => {
+                    b.classList.remove('active-metal', 'ring-2', 'ring-blue-500');
+                });
+                document.getElementById(`btn-${metalKey}`).classList.add('active-metal', 'ring-2', 'ring-blue-500');
+
+                this.currentMetal = METALS[metalKey];
+                this.targetVoltage = this.currentMetal.voltage;
+                
+                this.updateTextUI();
+                this.decayAmount = 0;
+            }
+
+            updateTextUI() {
+                const anodeEl = document.getElementById('anode-text');
+                const cathodeEl = document.getElementById('cathode-text');
+
+                if (!this.currentMetal) {
+                    anodeEl.innerHTML = "Select a metal to begin.";
+                    cathodeEl.innerHTML = "";
+                    return;
+                }
+
+                if (this.currentMetal.name === 'Copper') {
+                    anodeEl.innerHTML = `No change observed.<br><br>Equation: None`;
+                    cathodeEl.innerHTML = `No change observed.<br><br>Equation: None`;
+                } else {
+                    anodeEl.innerHTML = `
+                        ${this.currentMetal.colorName} solid decreases in size as it dissolves in the solution.
+                        <br><br>
+                        <span class="font-mono text-xs bg-slate-100 p-1 rounded">${this.currentMetal.eq}</span>
+                    `;
+                    
+                    cathodeEl.innerHTML = `
+                        Effervescence of a colorless and odorless gas formed. H⁺ ions are consumed.
+                        <br><br>
+                        <span class="font-mono text-xs bg-slate-100 p-1 rounded">2H⁺(aq) + 2e⁻ → H₂(g)</span>
+                    `;
+                }
+            }
+
+            resetSimulation() {
+                this.currentMetal = null;
+                this.targetVoltage = 0;
+                this.decayAmount = 0;
+                this.electrons = [];
+                this.bubbles = [];
+                this.metalIons = [];
+                
+                // Reset H+ ions
+                this.hIons = [];
+                for(let i=0; i<60; i++) {
+                    const h = new Particle(Math.random(), Math.random(), 'h_ion');
+                    h.vx = (Math.random()-0.5)*0.5;
+                    h.vy = (Math.random()-0.5)*0.5;
+                    this.hIons.push(h);
+                }
+                
+                // Reset UI buttons
+                document.querySelectorAll('.control-btn').forEach(b => {
+                    b.classList.remove('active-metal', 'ring-2', 'ring-blue-500');
+                });
+                this.updateTextUI();
+            }
+
+            spawnElectron() {
+                const e = new Particle(0, 0, 'electron');
+                
+                // 1. Start point: Random submerged point on Anode
+                const anodeSurfaceY = this.electrodes.y + 20 + Math.random() * (this.electrodes.h - 20);
+                const anodeSurfaceX = this.electrodes.anodeX + (this.anodeWidth - this.decayAmount)/2; // Center-ish
+                
+                // 2. End point: Random submerged point on Cathode
+                const cathodeSurfaceY = this.electrodes.y + 20 + Math.random() * (this.electrodes.h - 20);
+                const cathodeSurfaceX = this.electrodes.cathodeX + 20; // Center of 40px cathode
+                
+                // 3. Construct Full Path
+                e.path = [
+                    {x: anodeSurfaceX, y: anodeSurfaceY}, // Start on Anode Surface
+                    ...this.wirePath, // Travel Wire
+                    {x: cathodeSurfaceX, y: cathodeSurfaceY} // End on Cathode Surface
+                ];
+                
+                e.pathIndex = 0;
+                e.dist = 0;
+                e.x = e.path[0].x;
+                e.y = e.path[0].y;
+                
+                this.electrons.push(e);
+            }
+
+            loop(timestamp) {
+                const dt = (timestamp - this.lastTime) / 16;
+                this.lastTime = timestamp;
+
+                this.update(dt);
+                this.draw();
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            update(dt) {
+                // Voltage Lerp
+                this.voltage += (this.targetVoltage - this.voltage) * 0.1;
+                document.getElementById('voltage-display').innerText = this.voltage.toFixed(2);
+
+                const hasReaction = this.currentMetal && this.currentMetal.name !== 'Copper';
+                // Apply Speed Slider
+                const userSpeed = parseFloat(document.getElementById('speed-slider').value);
+                const speed = ((this.currentMetal) ? this.currentMetal.speed : 0) * userSpeed;
+
+                // 1. Shrink Anode
+                if (hasReaction && this.decayAmount < this.anodeMaxDecay) {
+                    this.decayAmount += 0.005 * speed * dt;
+                }
+
+                // 2. Spawn Electrons
+                if (hasReaction && Math.random() < 0.05 * speed) {
+                    this.spawnElectron();
+                }
+
+                // 3. Move Electrons
+                for (let i = this.electrons.length - 1; i >= 0; i--) {
+                    let e = this.electrons[i];
+                    e.dist += 2 * speed * dt; // Movement speed
+
+                    let totalLen = 0;
+                    let placed = false;
+                    
+                    // Iterate through custom path
+                    for(let j=0; j < e.path.length - 1; j++) {
+                        let p1 = e.path[j];
+                        let p2 = e.path[j+1];
+                        let dx = p2.x - p1.x;
+                        let dy = p2.y - p1.y;
+                        let segLen = Math.sqrt(dx*dx + dy*dy);
+                        
+                        if (e.dist >= totalLen && e.dist <= totalLen + segLen) {
+                            let prog = (e.dist - totalLen) / segLen;
+                            e.x = p1.x + dx * prog;
+                            e.y = p1.y + dy * prog;
+                            placed = true;
+                            break;
+                        }
+                        totalLen += segLen;
+                    }
+
+                    if (!placed && e.dist > totalLen) {
+                        this.electrons.splice(i, 1);
+                        // Trigger reaction at cathode location e.x, e.y
+                        this.triggerReduction(e.x, e.y);
+                    }
+                }
+
+                // 4. Update Particles
+                this.bubbles.forEach((b, i) => { b.update(userSpeed); if (!b.active) this.bubbles.splice(i, 1); });
+                this.metalIons.forEach((m, i) => { m.update(userSpeed); if (!m.active) this.metalIons.splice(i, 1); });
+
+                // 5. Spawn Metal Ions (Oxidation at Anode)
+                if (hasReaction && Math.random() < this.currentMetal.ionRate * userSpeed) {
+                    const anodeW = this.anodeWidth - this.decayAmount;
+                    this.metalIons.push(new Particle(
+                        this.electrodes.anodeX + (Math.random() * anodeW),
+                        this.electrodes.y + (Math.random() * this.electrodes.h),
+                        'metal_ion',
+                        this.currentMetal.symbol,
+                        0.5, 
+                        (Math.random()-0.5)*0.5
+                    ));
+                }
+
+                // 6. H+ Ions Behavior
+                this.hIons.forEach(h => {
+                    if (h.attached && hasReaction) {
+                        // Vibrate (Reduced Speed: 0.005)
+                        h.x = h.anchorX + (Math.random() - 0.5) * 0.005; 
+                        h.y = h.anchorY + (Math.random() - 0.5) * 0.005; 
+                    } else {
+                        if (!hasReaction) h.attached = false;
+
+                        // Basic Brownian motion
+                        h.x += h.vx * 0.01 * userSpeed;
+                        h.y += h.vy * 0.01 * userSpeed;
+                        
+                        if(h.x < 0) { h.x = 0; h.vx *= -1; }
+                        if(h.x > 1) { h.x = 1; h.vx *= -1; }
+                        if(h.y < 0) { h.y = 0; h.vy *= -1; }
+                        if(h.y > 1) { h.y = 1; h.vy *= -1; }
+
+                        if (hasReaction) {
+                            const cathodeRelX = 0.8;
+                            if (h.x > cathodeRelX - 0.05 && h.x < cathodeRelX + 0.1) {
+                                h.attached = true;
+                                h.anchorX = h.x;
+                                h.anchorY = h.y;
+                            } else if (h.x < cathodeRelX) {
+                                h.vx += 0.02 * userSpeed; // Pull right
+                            }
+                        }
+                    }
+                });
+            }
+
+            triggerReduction(x, y) {
+                // Find nearest H+ to this electron
+                let nearestIdx = -1;
+                let minDst = 1000;
+
+                // Convert x,y to 0-1 coordinate space for H+ array
+                // H+ coordinates are 0-1 relative to beaker.x/y/w/h
+                // But H+ render coords are: ax = this.beaker.x + h.x * this.beaker.w
+                
+                for(let i=0; i<this.hIons.length; i++) {
+                    let h = this.hIons[i];
+                    let hRealX = this.beaker.x + h.x * this.beaker.w;
+                    let hRealY = (this.beaker.y + 20) + h.y * (this.beaker.h - 20);
+                    
+                    let dx = x - hRealX;
+                    let dy = y - hRealY;
+                    let dst = Math.sqrt(dx*dx + dy*dy);
+                    
+                    if (dst < minDst && dst < 50) { // Must be reasonably close
+                        minDst = dst;
+                        nearestIdx = i;
+                    }
+                }
+
+                if (nearestIdx !== -1) {
+                    // Consume H+
+                    this.hIons.splice(nearestIdx, 1);
+                    // Create Bubble at that location
+                    this.bubbles.push(new Particle(x, y, 'bubble'));
+                } else {
+                    // If no H+ is very close, delete a random attached one if available, to ensure depletion
+                    const attachedIndices = this.hIons.map((h, i) => h.attached ? i : -1).filter(i => i !== -1);
+                    if (attachedIndices.length > 0) {
+                         const rnd = attachedIndices[Math.floor(Math.random() * attachedIndices.length)];
+                         this.hIons.splice(rnd, 1);
+                    }
+                    this.bubbles.push(new Particle(x, y, 'bubble'));
+                }
+            }
+
+            drawTriangleClip(x, y, color) {
+                const ctx = this.ctx;
+                const width = 12; // Base width
+                const height = 18; // Triangle height
+                
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                
+                const tipX = x;
+                const tipY = y + 5; // Bite point
+                const leftX = x - width/2;
+                const rightX = x + width/2;
+                const baseY = y - height + 5;
+                
+                ctx.moveTo(tipX, tipY); // Tip
+                ctx.lineTo(leftX, baseY); // Top Left
+                ctx.lineTo(rightX, baseY); // Top Right
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            drawLabels(ctx) {
+                ctx.save();
+                ctx.font = "bold 12px sans-serif";
+                ctx.fillStyle = "#334155";
+                ctx.strokeStyle = "#94a3b8";
+                ctx.lineWidth = 1;
+
+                // Anode Label (Left) - STARTS AT CENTER OF ANODE
+                const anodeLabelY = this.electrodes.y + this.electrodes.h / 2;
+                if (this.currentMetal) {
+                    const centerOffset = this.anodeWidth / 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.electrodes.anodeX + centerOffset, anodeLabelY);
+                    ctx.lineTo(this.beaker.x - 30, anodeLabelY);
+                    ctx.stroke();
+                    ctx.textAlign = "right";
+                    const chemSymbol = this.currentMetal.symbol.replace('²⁺', '');
+                    ctx.fillText(`${chemSymbol} Anode (-)`, this.beaker.x - 35, anodeLabelY + 4);
+                }
+
+                // Cathode Label (Right)
+                const cathodeLabelY = this.electrodes.y + this.electrodes.h / 2;
+                ctx.beginPath();
+                ctx.moveTo(this.electrodes.cathodeX + 40, cathodeLabelY); // Start from right edge of cathode
+                ctx.lineTo(this.beaker.x + this.beaker.w + 30, cathodeLabelY);
+                ctx.stroke();
+                ctx.textAlign = "left";
+                ctx.fillText("Cu Cathode (+)", this.beaker.x + this.beaker.w + 35, cathodeLabelY + 4);
+
+                // Electrolyte Label (Bottom Right side)
+                const liquidY = this.beaker.y + this.beaker.h * 0.7;
+                ctx.beginPath();
+                ctx.moveTo(this.beaker.x + this.beaker.w, liquidY);
+                ctx.lineTo(this.beaker.x + this.beaker.w + 30, liquidY);
+                ctx.stroke();
+                ctx.textAlign = "left";
+                ctx.fillText("Electrolyte (Hydrochloric Acid)", this.beaker.x + this.beaker.w + 35, liquidY + 4);
+                
+                ctx.restore();
+            }
+
+            draw() {
+                const ctx = this.ctx;
+                ctx.clearRect(0, 0, this.width, this.height);
+
+                this.drawLabels(ctx);
+
+                // --- 1. Draw Macroscopic Lab Bench ---
+                
+                // Beaker
+                ctx.fillStyle = "rgba(200, 220, 255, 0.3)";
+                ctx.strokeStyle = "#aaa";
+                ctx.lineWidth = 2;
+                
+                // Liquid
+                ctx.fillRect(this.beaker.x, this.beaker.y + 20, this.beaker.w, this.beaker.h - 20);
+                
+                // Beaker Outline
+                ctx.beginPath();
+                ctx.moveTo(this.beaker.x, this.beaker.y);
+                ctx.lineTo(this.beaker.x, this.beaker.y + this.beaker.h);
+                ctx.lineTo(this.beaker.x + this.beaker.w, this.beaker.y + this.beaker.h);
+                ctx.lineTo(this.beaker.x + this.beaker.w, this.beaker.y);
+                ctx.stroke();
+
+                // Liquid Surface
+                ctx.beginPath();
+                ctx.moveTo(this.beaker.x, this.beaker.y + 20);
+                ctx.lineTo(this.beaker.x + this.beaker.w, this.beaker.y + 20);
+                ctx.strokeStyle = "#88AAEE";
+                ctx.stroke();
+
+                // --- 2. Draw Electrodes ---
+
+                // Anode (Left)
+                const currentAnodeW = Math.max(5, this.anodeWidth - this.decayAmount);
+                if (this.currentMetal) {
+                    ctx.fillStyle = this.currentMetal.color;
+                    ctx.strokeStyle = this.currentMetal.borderColor;
+                    ctx.lineWidth = 1;
+                    const xOffset = (this.anodeWidth - currentAnodeW) / 2;
+                    ctx.fillRect(this.electrodes.anodeX + xOffset, this.electrodes.y, currentAnodeW, this.electrodes.h);
+                    ctx.strokeRect(this.electrodes.anodeX + xOffset, this.electrodes.y, currentAnodeW, this.electrodes.h);
+                    
+                    // Crocodile Clip (Black) - Triangle
+                    this.drawTriangleClip(this.electrodes.anodeX + this.electrodes.baseWidth/2, this.electrodes.y, "#1a1a1a");
+                } else {
+                    // Placeholder ghost
+                    ctx.strokeStyle = "#ccc";
+                    ctx.setLineDash([5, 5]);
+                    ctx.strokeRect(this.electrodes.anodeX, this.electrodes.y, this.anodeWidth, this.electrodes.h);
+                    ctx.setLineDash([]);
+                }
+
+                // Cathode (Right) - Fixed Copper
+                ctx.fillStyle = CATHODE_COLOR;
+                ctx.strokeStyle = "#8B4513";
+                ctx.fillRect(this.electrodes.cathodeX, this.electrodes.y, 40, this.electrodes.h);
+                ctx.strokeRect(this.electrodes.cathodeX, this.electrodes.y, 40, this.electrodes.h);
+                
+                // Crocodile Clip (Red) - Triangle
+                this.drawTriangleClip(this.electrodes.cathodeX + 20, this.electrodes.y, "#dc2626");
+
+                // --- 3. Wires & Circuit ---
+                // SPLIT WIRE DRAWING: Black side (Anode -> VM)
+                // Updated index range for new point structure (0-4 is black side ending at VM left)
+                ctx.beginPath();
+                ctx.strokeStyle = "#333";
+                ctx.lineWidth = 3;
+                if (this.wirePath.length > 0) {
+                    ctx.moveTo(this.wirePath[0].x, this.wirePath[0].y);
+                    for(let i=1; i<=4; i++) ctx.lineTo(this.wirePath[i].x, this.wirePath[i].y);
+                    ctx.stroke();
+                }
+
+                // SPLIT WIRE DRAWING: Red side (VM -> Cathode)
+                // Updated index range for new point structure (5-9 is red side starting at VM right)
+                ctx.beginPath();
+                ctx.strokeStyle = "#dc2626"; // Red to match clip
+                ctx.lineWidth = 3;
+                if (this.wirePath.length > 0) {
+                    ctx.moveTo(this.wirePath[5].x, this.wirePath[5].y);
+                    for(let i=6; i<this.wirePath.length; i++) ctx.lineTo(this.wirePath[i].x, this.wirePath[i].y);
+                    ctx.stroke();
+                }
+
+                // --- 4. Voltmeter ---
+                const vmX = this.width * 0.5;
+                const vmY = this.height * 0.15 + 30;
+                const vmR = 40;
+                
+                // Casing
+                ctx.beginPath();
+                ctx.arc(vmX, vmY, vmR, 0, Math.PI*2);
+                ctx.fillStyle = "#eee";
+                ctx.fill();
+                ctx.strokeStyle = "#666";
+                ctx.stroke();
+                
+                // Dial
+                ctx.beginPath();
+                ctx.arc(vmX, vmY, vmR - 5, Math.PI, 0); // Semicircle
+                ctx.stroke();
+                
+                // Needle
+                const angle = Math.PI + (this.voltage / 3.0) * Math.PI; 
+                const nx = vmX + Math.cos(angle) * (vmR - 10);
+                const ny = vmY + Math.sin(angle) * (vmR - 10);
+                ctx.beginPath();
+                ctx.moveTo(vmX, vmY);
+                ctx.lineTo(nx, ny);
+                ctx.strokeStyle = "red";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Text V
+                ctx.fillStyle = "#000";
+                ctx.font = "bold 14px sans-serif";
+                ctx.fillText("V", vmX, vmY - 10);
+
+                // --- 5. Microscopic Particles ---
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(this.beaker.x, this.beaker.y + 20, this.beaker.w, this.beaker.h - 20);
+                ctx.clip();
+                
+                // H+ Ions
+                ctx.fillStyle = "rgba(50, 100, 255, 0.4)";
+                this.hIons.forEach(h => {
+                    const ax = this.beaker.x + h.x * this.beaker.w;
+                    const ay = (this.beaker.y + 20) + h.y * (this.beaker.h - 20);
+                    ctx.beginPath();
+                    ctx.arc(ax, ay, 3, 0, Math.PI*2);
+                    ctx.fill();
+                    if (this.width > 600) { 
+                        ctx.fillStyle = "rgba(0,0,100,0.5)";
+                        ctx.font = "8px sans-serif";
+                        ctx.fillText("H+", ax+5, ay);
+                        ctx.fillStyle = "rgba(50, 100, 255, 0.4)";
+                    }
+                });
+
+                // M2+ Ions
+                ctx.fillStyle = "#888";
+                this.metalIons.forEach(m => {
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, 4, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.strokeStyle = "#555";
+                    ctx.stroke();
+                    // Metal Ion Label
+                    if (m.label) {
+                        ctx.save();
+                        ctx.fillStyle = "#000";
+                        ctx.font = "bold 10px sans-serif";
+                        ctx.fillText(m.label, m.x + 6, m.y - 4);
+                        ctx.restore();
+                    }
+                });
+
+                // Bubbles
+                ctx.fillStyle = "white";
+                ctx.strokeStyle = "#aaa";
+                this.bubbles.forEach(b => {
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, 3 + (1-b.life)*3, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.stroke();
+                });
+
+                ctx.restore();
+
+                // Electrons
+                ctx.fillStyle = "#FFD700";
+                ctx.shadowColor = "orange";
+                ctx.shadowBlur = 5;
+                this.electrons.forEach(e => {
+                    ctx.beginPath();
+                    ctx.arc(e.x, e.y, 4, 0, Math.PI*2);
+                    ctx.fill();
+                });
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // Init
+        window.app = new App();
+
+    </script>
+</body>
+</html>
